@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Турнирная система — ИДЗ</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1180px; margin: 24px auto; padding: 0 16px; color: #222; }
+    h1, h2 { margin-top: 28px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; }
+    th { background: #f4f6f8; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .form-box { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; background: #fafafa; padding: 14px; border: 1px solid #ddd; border-radius: 6px; }
+    label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; }
+    input, select, button { padding: 7px 10px; font-size: 14px; }
+    button { cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 4px; }
+    button.btn-danger { background: #dc2626; }
+    .inline-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .exports { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
+    .exports a { display: inline-block; padding: 8px 12px; background: #eef2ff; color: #1d4ed8; text-decoration: none; border-radius: 4px; font-weight: bold; }
+    .msg-ok { background: #dcfce7; color: #166534; padding: 10px; border-radius: 4px; margin-bottom: 12px; }
+    .msg-err { background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 4px; margin-bottom: 12px; }
+    .hint { font-size: 12px; color: #555; margin-top: 6px; }
+    .badge-finished { color: #991b1b; font-weight: bold; }
+    .badge-active { color: #166534; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Турнирная система и олимпиады</h1>
+
+  <!-- Уведомления об успешных действиях и ошибках валидации -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for cat, msg in messages %}
+        <div class="{{ 'msg-ok' if cat == 'ok' else 'msg-err' }}">{{ msg }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- Создание турниров и команд -->
+  <h2>Управление турнирами и командами</h2>
+  <div class="grid-2">
+    <form method="post" class="form-box">
+      <input type="hidden" name="action" value="add_tournament">
+      {% if selected_tournament_id %}<input type="hidden" name="tournament_id_ctx" value="{{ selected_tournament_id }}">{% endif %}
+      {% if selected_roster_team_id %}<input type="hidden" name="roster_team_id" value="{{ selected_roster_team_id }}">{% endif %}
+      <label>
+        Название турнира
+        <input type="text" name="name" required placeholder="Весенний кубок">
+      </label>
+      <label>
+        Дата
+        <input type="date" name="date" required>
+      </label>
+      <label>
+        Статус
+        <select name="status" required>
+          <option value="planned">planned</option>
+          <option value="running">running</option>
+          <option value="finished">finished</option>
+        </select>
+      </label>
+      <button type="submit">Добавить турнир</button>
+    </form>
+
+    <form method="post" class="form-box">
+      <input type="hidden" name="action" value="add_team">
+      {% if selected_roster_team_id %}<input type="hidden" name="roster_team_id" value="{{ selected_roster_team_id }}">{% endif %}
+      <label>
+        Название команды
+        <input type="text" name="name" required placeholder="Новая команда">
+      </label>
+      <label>
+        Организация
+        <input type="text" name="organization" placeholder="ЛГТУ">
+      </label>
+      <button type="submit">Добавить команду</button>
+    </form>
+  </div>
+
+  <!-- Шаг 1: выбор команды для управления составом -->
+  <h2>Состав команды</h2>
+  <form method="get" class="form-box">
+    {% if selected_tournament_id %}
+      <input type="hidden" name="tournament_id" value="{{ selected_tournament_id }}">
+    {% endif %}
+    <label>
+      Выберите команду
+      <select name="roster_team_id" required>
+        <option value="">-- выберите команду --</option>
+        {% for tm in teams %}
+          <option value="{{ tm.id }}" {% if selected_team and tm.id == selected_team.id %}selected{% endif %}>
+            {{ tm.name }} ({{ tm.organization or '—' }})
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Выбрать команду</button>
+  </form>
+
+  <!-- Шаг 2: добавление и удаление участников доступны только после выбора команды -->
+  {% if selected_team %}
+    <div style="margin-top: 16px;">
+      <form method="post" class="form-box">
+        <input type="hidden" name="action" value="add_participant">
+        <input type="hidden" name="roster_team_id" value="{{ selected_team.id }}">
+        <input type="hidden" name="team_id" value="{{ selected_team.id }}">
+        <label>
+          ФИО участника для команды «{{ selected_team.name }}»
+          <input type="text" name="full_name" required placeholder="Иванов Иван Иванович">
+        </label>
+        <button type="submit">Добавить в «{{ selected_team.name }}»</button>
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>ФИО</th>
+            <th>Удалить</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in team_participants %}
+            <tr>
+              <td>{{ p.id }}</td>
+              <td>{{ p.full_name }}</td>
+              <td>
+                <form method="post" class="inline-form">
+                  <input type="hidden" name="action" value="delete_participant">
+                  <input type="hidden" name="roster_team_id" value="{{ selected_team.id }}">
+                  <input type="hidden" name="participant_id" value="{{ p.id }}">
+                  <button type="submit" class="btn-danger">Удалить</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="3">В команде «{{ selected_team.name }}» пока нет участников.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="hint">Сначала выберите команду и нажмите «Выбрать команду», чтобы добавить или удалить участников.</div>
+  {% endif %}
+
+  <!-- Добавление задачи в незавершённый турнир -->
+  <h2>Добавить задачу</h2>
+  <form method="post" class="form-box">
+    <input type="hidden" name="action" value="add_task">
+    {% if selected_roster_team_id %}<input type="hidden" name="roster_team_id" value="{{ selected_roster_team_id }}">{% endif %}
+    <label>
+      Турнир (только активные / запланированные)
+      <select name="tournament_id" required>
+        {% for tr in active_tournaments %}
+          <option value="{{ tr.id }}">{{ tr.name }} ({{ tr.status }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Название задачи
+      <input type="text" name="title" required placeholder="Графы и пути">
+    </label>
+    <label>
+      Макс. балл
+      <input type="number" name="max_score" min="1" value="100" required>
+    </label>
+    <button type="submit">Добавить задачу</button>
+  </form>
+
+  <!-- Отправка посылки только в running-турнир с автоначислением баллов -->
+  <h2>Добавить посылку</h2>
+  <form method="post" class="form-box">
+    <input type="hidden" name="action" value="add_submission">
+    {% if selected_roster_team_id %}<input type="hidden" name="roster_team_id" value="{{ selected_roster_team_id }}">{% endif %}
+    <label>
+      Команда
+      <select name="team_id" required>
+        {% for tm in teams %}
+          <option value="{{ tm.id }}">{{ tm.name }} ({{ tm.organization or '—' }})</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>
+      Задача (только турниры со статусом running)
+      <select name="task_id" required>
+        {% for tk in tasks %}
+          <option value="{{ tk.id }}">{{ tk.title }} [{{ tk.tournament_name }}, макс. {{ tk.max_score }}]</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>
+      Вердикт
+      <select name="verdict" required>
+        <option value="OK">OK</option>
+        <option value="WA">WA</option>
+        <option value="TLE">TLE</option>
+        <option value="RE">RE</option>
+        <option value="ML">ML</option>
+      </select>
+    </label>
+
+    <button type="submit">Сохранить посылку</button>
+    <div class="hint" style="width: 100%;">
+      В отчёты попадают только команды, у которых есть хотя бы один участник. Посылки принимаются только в турниры со статусом <b>running</b>. При вердикте <b>OK</b> начисляется максимальный балл задачи, при остальных вердиктах — <b>0</b>. Повторные посылки по одной задаче не поднимают балл выше максимума задачи.
+    </div>
+  </form>
+
+  <!-- Фильтр по турниру, ссылки на экспорт и сводная таблица команд -->
+  <h2>Итоговая таблица команд и отчёты</h2>
+  <form method="get" class="form-box">
+    {% if selected_roster_team_id %}
+      <input type="hidden" name="roster_team_id" value="{{ selected_roster_team_id }}">
+    {% endif %}
+    <label>
+      Фильтр по турниру (для просмотра и выгрузки отчёта)
+      <select name="tournament_id" onchange="this.form.submit()">
+        <option value="">Все турниры</option>
+        {% for tr in tournaments %}
+          <option value="{{ tr.id }}" {% if selected_tournament_id == tr.id %}selected{% endif %}>
+            {{ tr.name }} ({{ tr.status }})
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+  </form>
+
+  <div class="exports">
+    <a href="{{ url_for('export_xlsx', tournament_id=selected_tournament_id) }}">Скачать Excel (.xlsx)</a>
+    <a href="{{ url_for('export_pdf', tournament_id=selected_tournament_id) }}">Скачать PDF (.pdf)</a>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Команда</th>
+        <th>Организация</th>
+        <th>Итоговый балл</th>
+        <th>Всего посылок</th>
+        <th>Успешных (OK)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in standings %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ row.team_name }}</td>
+          <td>{{ row.organization }}</td>
+          <td>{{ row.total_score }}</td>
+          <td>{{ row.submissions_count }}</td>
+          <td>{{ row.ok_count }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- Журнал последних посылок -->
+  <h2>Последние посылки</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Турнир</th>
+        <th>Команда</th>
+        <th>Задача</th>
+        <th>Вердикт</th>
+        <th>Баллы</th>
+        <th>Время</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in submissions %}
+        <tr>
+          <td>{{ s.id }}</td>
+          <td>{{ s.tournament_name }}</td>
+          <td>{{ s.team_name }}</td>
+          <td>{{ s.task_title }} (макс. {{ s.max_score }})</td>
+          <td>{{ s.verdict }}</td>
+          <td>{{ s.score }}</td>
+          <td>{{ s.submitted_at }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- Справочники задач и турниров -->
+  <h2>Задачи</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Турнир</th><th>Название</th><th>Макс. балл</th></tr>
+    </thead>
+    <tbody>
+      {% for tk in all_tasks %}
+        <tr>
+          <td>{{ tk.id }}</td>
+          <td>{{ tk.tournament_name }}</td>
+          <td>{{ tk.title }}</td>
+          <td>{{ tk.max_score }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Турниры</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Название</th><th>Дата</th><th>Статус</th></tr>
+    </thead>
+    <tbody>
+      {% for tr in tournaments %}
+        <tr>
+          <td>{{ tr.id }}</td>
+          <td>{{ tr.name }}</td>
+          <td>{{ tr.date }}</td>
+          <td>
+            {% if tr.status == 'finished' %}
+              <span class="badge-finished">finished (завершён)</span>
+            {% else %}
+              <span class="badge-active">{{ tr.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

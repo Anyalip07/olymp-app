@@ -1,0 +1,36 @@
+CREATE TABLE tournaments (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    date DATE NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'planned'
+);
+
+CREATE TABLE teams (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL UNIQUE,
+    organization VARCHAR(200),
+    created_at DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+CREATE TABLE participants (
+    id BIGSERIAL PRIMARY KEY,
+    team_id BIGINT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    full_name VARCHAR(200) NOT NULL,
+    role VARCHAR(64) NOT NULL DEFAULT 'member'
+);
+
+CREATE TABLE tasks (
+    id BIGSERIAL PRIMARY KEY,
+    tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    title VARCHAR(200) NOT NULL,
+    max_score INTEGER NOT NULL CHECK (max_score > 0)
+);
+
+CREATE TABLE submissions (
+    id BIGSERIAL PRIMARY KEY,
+    team_id BIGINT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    task_id BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    verdict VARCHAR(32) NOT NULL,
+    score INTEGER NOT NULL DEFAULT 0 CHECK (score >= 0)
+);
